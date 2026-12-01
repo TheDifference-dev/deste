@@ -26,6 +26,12 @@ end $$;
 revoke all on function public.hiz_kontrol() from public, anon, authenticated;
 
 -- ---------- ilan belgeleri ----------
+-- ilk kurulumdan kalan (schema.sql'de olmayan) eski kurallar kaldırılır; yoksa yenileriyle "veya" ile birleşir
+drop policy if exists "kendi belgesini ekler" on public.docs;
+drop policy if exists "kendi belgesini gunceller" on public.docs;
+drop policy if exists "kendi belgesini siler" on public.docs;
+drop policy if exists "sahibi siler" on public.docs;
+create policy "sahibi siler" on public.docs for delete to authenticated using (owner = auth.uid() and path = 'ilanlar/' || auth.uid()::text);
 drop policy if exists "herkes okur" on public.docs;
 create policy "herkes okur" on public.docs for select to anon, authenticated using (col = 'ilanlar');
 drop policy if exists "sahibi ekler" on public.docs;
@@ -200,11 +206,19 @@ revoke all on function public.anahtar_tasi(text) from public, anon;
 grant execute on function public.anahtar_tasi(text) to authenticated;
 
 -- eski anahtarlı yazma yolu kapanır (fonksiyonlar dursun, çağrılamasın)
-revoke execute on function public.belge_yaz(text, jsonb, text) from anon, authenticated;
-revoke execute on function public.foto_yaz(text, text, text) from anon, authenticated;
-revoke execute on function public.foto_sil(text, text) from anon, authenticated;
+revoke execute on function public.belge_yaz(text, jsonb, text) from public, anon, authenticated;
+revoke execute on function public.foto_yaz(text, text, text) from public, anon, authenticated;
+revoke execute on function public.foto_sil(text, text) from public, anon, authenticated;
 revoke execute on function public.kimlik_kodu(text) from public, anon, authenticated;
 
 -- canlı güncellemeler (RLS'e uyar: herkes yalnız görebildiği satırların değişikliğini alır)
+-- yetkileri daralt (Supabase yeni tablolara anon/authenticated için her yetkiyi varsayılan verir; RLS satırı korur, bu da tabloyu)
+revoke all on public.teklif, public.mesaj, public.iletisim, public.hiz from anon;
+revoke all on public.hiz from authenticated;
+revoke update, delete, truncate, references, trigger on public.teklif, public.mesaj from authenticated;
+revoke delete, truncate, references, trigger on public.iletisim from authenticated;
+revoke insert, update, delete, truncate, references, trigger on public.docs, public.foto from anon;
+revoke truncate, references, trigger on public.docs, public.foto from authenticated;
+
 do $$ begin alter publication supabase_realtime add table public.teklif; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.mesaj; exception when duplicate_object then null; end $$;
